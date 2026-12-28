@@ -10,6 +10,7 @@
  * `$DSH_HOME/workspace-virtual-groups.manual.json`。
  */
 import type { ManualGroups } from '../core/types.ts'
+import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { DEFAULT_GROUP } from '../core/types.ts'
 import {
   applyGroupMove,
@@ -101,11 +102,20 @@ function writeCollapsed(collapsed: ReadonlySet<string>): void {
 export function mountWorkspaceVirtualGroups(ctx: {
   workspaces: {
     create(input: { path: string }): Promise<{ workspaceId: string }>
+    list: {
+      getSnapshot(): {
+        items: readonly {
+          workspaceId: string
+          sessionIds: readonly string[]
+        }[]
+      }
+    }
   }
   uiWorkspace: {
     pickDirectory(): Promise<string | null>
     startSession(workspaceId?: string): void
   }
+  contextMenus: ContextMenus
   /** 界面文案跟随 DSH 当前语言。 */
   locale: LocaleFace
 }): () => void {
@@ -590,6 +600,37 @@ export function mountWorkspaceVirtualGroups(ctx: {
     }
   }
 
+  /** 为会话菜单提供所属工作区的虚拟分组选择。 */
+  const disposeSessionMenu = ctx.contextMenus.register({
+    id: 'workspace-virtual-groups.reassign',
+    target: 'session',
+    order: 500,
+    resolve: (target): readonly MenuAction[] => {
+      if (!loaded) return []
+      const workspace = ctx.workspaces.list.getSnapshot().items
+        .find((item) => item.sessionIds.includes(target.sessionId))
+      if (workspace === undefined) return []
+      const current = resolveCategory(manual, workspace.workspaceId)
+      const destinations = displayCategoryKeys(manual)
+      if (destinations.length === 0) return []
+      return [{
+        id: 'reassign-virtual-workspace',
+        label: t('menu.reassignVirtualWorkspace'),
+        separatorBefore: true,
+        children: destinations.map((key, index) => ({
+          id: `virtual-workspace-${index}`,
+          label: groupLabel(key),
+          disabled: key === current,
+          run: () => {
+            const latestWorkspace = ctx.workspaces.list.getSnapshot().items
+              .find((item) => item.sessionIds.includes(target.sessionId))
+            if (latestWorkspace !== undefined) return moveToGroup(latestWorkspace.workspaceId, key)
+          },
+        })),
+      }]
+    },
+  })
+
   /** 串行化叠加层写入，避免两次快速拖拽互相覆盖。 */
   function persist(next: NormalizedManual): Promise<void> {
     const run = saveQueue.then(async () => {
@@ -720,6 +761,7 @@ export function mountWorkspaceVirtualGroups(ctx: {
     document.removeEventListener('dragend', onDocumentDragEnd, true)
     if (frame !== 0) window.cancelAnimationFrame(frame)
     disposeToast()
+    disposeSessionMenu()
     closeMenu()
     closeViewOptions()
     closeModal()
