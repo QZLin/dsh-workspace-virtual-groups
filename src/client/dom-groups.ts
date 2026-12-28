@@ -600,17 +600,14 @@ export function mountWorkspaceVirtualGroups(ctx: {
     }
   }
 
-  /** 为会话菜单提供所属工作区的虚拟分组选择。 */
-  const disposeSessionMenu = ctx.contextMenus.register({
+  /** 为工作区菜单提供虚拟分组选择。 */
+  const disposeWorkspaceMenu = ctx.contextMenus.register({
     id: 'workspace-virtual-groups.reassign',
-    target: 'session',
+    target: 'workspace',
     order: 500,
     resolve: (target): readonly MenuAction[] => {
       if (!loaded) return []
-      const workspace = ctx.workspaces.list.getSnapshot().items
-        .find((item) => item.sessionIds.includes(target.sessionId))
-      if (workspace === undefined) return []
-      const current = resolveCategory(manual, workspace.workspaceId)
+      const current = resolveCategory(manual, target.workspaceId)
       const destinations = displayCategoryKeys(manual)
       if (destinations.length === 0) return []
       return [{
@@ -621,11 +618,7 @@ export function mountWorkspaceVirtualGroups(ctx: {
           id: `virtual-workspace-${index}`,
           label: groupLabel(key),
           disabled: key === current,
-          run: () => {
-            const latestWorkspace = ctx.workspaces.list.getSnapshot().items
-              .find((item) => item.sessionIds.includes(target.sessionId))
-            if (latestWorkspace !== undefined) return moveToGroup(latestWorkspace.workspaceId, key)
-          },
+          run: () => moveToGroup(target.workspaceId, key),
         })),
       }]
     },
@@ -761,7 +754,7 @@ export function mountWorkspaceVirtualGroups(ctx: {
     document.removeEventListener('dragend', onDocumentDragEnd, true)
     if (frame !== 0) window.cancelAnimationFrame(frame)
     disposeToast()
-    disposeSessionMenu()
+    disposeWorkspaceMenu()
     closeMenu()
     closeViewOptions()
     closeModal()
